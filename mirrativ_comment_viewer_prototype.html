@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>Mirrativ Comment Viewer</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--panel2:#1c2740;--line:#2a3856;--text:#f4f6ff;--muted:#9aa8c3;--accent:#8b7cff;--green:#43d6a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b2450 0,#0b1020 55%);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:820px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}.brand{display:flex;align-items:center;gap:11px}.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#a18cff,#6255d9);display:grid;place-items:center;font-size:22px;box-shadow:0 8px 25px #6657dc55}.brand h1{font-size:17px;margin:0}.brand p{margin:3px 0 0;color:var(--muted);font-size:12px}.pill{border:1px solid #355a55;background:#12372f;color:#7ef0c4;border-radius:99px;padding:7px 10px;font-size:11px}
+.panel{background:linear-gradient(160deg,#18223aee,#111a2dee);border:1px solid var(--line);border-radius:20px;padding:17px;margin-bottom:14px;box-shadow:0 12px 35px #0002}
+label{display:block;color:#b7c3da;font-size:12px;font-weight:650;margin:0 0 8px}.urlrow{display:flex;gap:8px}input{width:100%;min-width:0;background:#0c1426;border:1px solid #344260;color:white;border-radius:12px;padding:14px;font-size:15px;outline:none}input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #8b7cff22}button{border:0;border-radius:12px;padding:13px 17px;font-weight:700;font-size:14px;cursor:pointer;background:var(--accent);color:white;white-space:nowrap}button.secondary{background:#273451;color:#dce5fa;border:1px solid #3a4b6d}button:active{transform:scale(.98)}.hint{color:var(--muted);font-size:11px;line-height:1.6;margin:9px 1px 0}
+.status{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12px;margin-top:14px}.dot{width:8px;height:8px;border-radius:50%;background:#73819c}.dot.live{background:var(--green);box-shadow:0 0 12px #43d6a0}
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.toolbar h2{font-size:15px;margin:0}.count{font-size:11px;color:var(--muted);background:#202d48;padding:6px 9px;border-radius:99px}
+.comments{display:flex;flex-direction:column;gap:9px;min-height:220px;max-height:52vh;overflow:auto}.comment{display:flex;gap:11px;align-items:flex-start;background:#111a2d;border:1px solid #263451;border-radius:14px;padding:12px}.avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#6059a9,#354d7d);display:grid;place-items:center;font-weight:800;flex:none}.meta{display:flex;align-items:center;gap:8px;margin-bottom:4px}.name{font-size:12px;color:#b7aaff;font-weight:700}.time{font-size:10px;color:#7888a6}.body{font-size:15px;line-height:1.5;overflow-wrap:anywhere}.empty{margin:auto;text-align:center;color:#7f8da8;font-size:13px;line-height:1.8;padding:34px 12px}.empty .symbol{font-size:28px;margin-bottom:8px}
+.notice{font-size:12px;line-height:1.7;color:#c1cbe0}.notice strong{color:#ffe09a}.foot{font-size:10px;color:#7785a1;text-align:center;margin:18px 0}
+@media(min-width:650px){main{padding-top:34px}.panel{padding:20px}.comments{max-height:560px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><div class="logo">💬</div><div><h1>Mirrativ Comment Viewer</h1><p>iPad向け コメントビューア</p></div></div><span class="pill">LOGIN NOT REQUIRED</span></header>
+<section class="panel">
+<label for="liveurl">配信URL または 配信ID</label>
+<div class="urlrow"><input id="liveurl" inputmode="url" autocomplete="url" placeholder="https://www.mirrativ.com/live/..." aria-label="配信URL"><button id="connect">接続</button><button id="disconnect" class="secondary" hidden>停止</button></div>
+<p class="hint">配信中のURLを入力してください。自分の配信・他人の公開配信のどちらも対象にする設計です。</p>
+<div class="status"><span class="dot" id="dot"></span><span id="status">未接続</span></div>
+</section>
+<section class="panel">
+<div class="toolbar"><h2>コメント一覧</h2><div class="count"><span id="count">0</span> 件</div></div>
+<div class="comments" id="comments"><div class="empty"><div class="symbol">🗨️</div>配信URLを入力して接続してください。<br>受信したコメントがここに表示されます。</div></div>
+</section>
+<section class="panel notice"><strong>開発版について</strong><br>公開されている非公式実装で使われているコメント取得APIを、Safariから直接呼び出す試験版です。Mirrativ側のCORS制限やレスポンス形式によってはSafariから接続できない場合があります。その場合はエラーを表示し、コメントを捏造して表示しません。</section>
+<p class="foot">Unofficial viewer · Mirrativとは無関係の試作ツール</p>
+</main>
+<script>
+const input=document.getElementById('liveurl');
+const btn=document.getElementById('connect');
+const stopBtn=document.getElementById('disconnect');
+const statusEl=document.getElementById('status');
+const dot=document.getElementById('dot');
+const list=document.getElementById('comments');
+const countEl=document.getElementById('count');
+let pollTimer=null, activeId=null, seen=new Set(), total=0, busy=false;
+
+function parseLiveId(v){
+  v=v.trim();
+  if(/^https?:\/\//i.test(v)){
+    try{
+      const u=new URL(v);
+      if(!/(^|\.)mirrativ\.com$/i.test(u.hostname)) return null;
+      const m=u.pathname.match(/\/live\/([^/?#]+)/);
+      return m?m[1]:null;
+    }catch{return null}
+  }
+  return /^[A-Za-z0-9_-]{4,}$/.test(v)?v:null;
+}
+function setStatus(text,live=false){
+  statusEl.textContent=text;
+  dot.classList.toggle('live',live);
+}
+function textOf(o,keys){
+  for(const k of keys){
+    const v=o?.[k];
+    if(typeof v==='string' && v.trim()) return v.trim();
+    if(typeof v==='number') return String(v);
+  }
+  return '';
+}
+function findCommentArray(root){
+  const preferred=['comments','comment_list','live_comments','commentList','items','data'];
+  const visited=new Set();
+  function walk(x,depth){
+    if(!x || typeof x!=='object' || depth>5 || visited.has(x)) return null;
+    visited.add(x);
+    if(Array.isArray(x)){
+      if(x.some(v=>v && typeof v==='object' &&
+        (('comment' in v)||('message' in v)||('text' in v)||('body' in v)))) return x;
+      for(const v of x){const r=walk(v,depth+1);if(r)return r;}
+      return null;
+    }
+    for(const k of preferred){if(k in x){const r=walk(x[k],depth+1);if(r)return r;}}
+    for(const [k,v] of Object.entries(x)){if(!preferred.includes(k)){const r=walk(v,depth+1);if(r)return r;}}
+    return null;
+  }
+  return walk(root,0);
+}
+function normalizeComment(c){
+  const user=c.user||c.sender||c.author||c.user_info||c;
+  const message=textOf(c,['comment','message','text','body','content']);
+  if(!message) return null;
+  const name=textOf(user,['name','user_name','username','display_name','nick_name']) || 'ユーザー';
+  const id=textOf(c,['id','comment_id','message_id','created_at','timestamp']) || name+':'+message;
+  const timeRaw=textOf(c,['created_at','createdAt','timestamp','time']);
+  let time='';
+  if(timeRaw){
+    const d= /^\d{10,13}$/.test(timeRaw) ? new Date(Number(timeRaw)*(timeRaw.length===10?1000:1)) : new Date(timeRaw);
+    if(!Number.isNaN(d.getTime())) time=d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+  }
+  return {id,name,message,time};
+}
+function addComment(c){
+  if(seen.has(c.id)) return;
+  seen.add(c.id);
+  const empty=list.querySelector('.empty'); if(empty) empty.remove();
+  const row=document.createElement('div'); row.className='comment';
+  const avatar=document.createElement('div'); avatar.className='avatar';
+  avatar.textContent=(c.name||'？').slice(0,1);
+  const content=document.createElement('div'); content.style.minWidth='0'; content.style.flex='1';
+  const meta=document.createElement('div'); meta.className='meta';
+  const name=document.createElement('span'); name.className='name'; name.textContent=c.name;
+  const time=document.createElement('span'); time.className='time'; time.textContent=c.time;
+  const body=document.createElement('div'); body.className='body'; body.textContent=c.message;
+  meta.append(name,time); content.append(meta,body); row.append(avatar,content);
+  list.append(row); total++; countEl.textContent=String(total);
+  while(list.children.length>250) list.removeChild(list.firstChild);
+  list.scrollTop=list.scrollHeight;
+}
+async function poll(){
+  if(!activeId || busy) return;
+  busy=true;
+  try{
+    const url='https://www.mirrativ.com/api/live/live_comments?live_id='+encodeURIComponent(activeId);
+    const res=await fetch(url,{method:'GET',mode:'cors',credentials:'omit',cache:'no-store',headers:{'Accept':'application/json'}});
+    if(!res.ok) throw new Error('Mirrativ API HTTP '+res.status);
+    const raw=await res.text();
+    let data;
+    try{data=JSON.parse(raw)}catch{throw new Error('API応答がJSONではありません')}
+    const arr=findCommentArray(data);
+    if(!arr) throw new Error('API応答からコメント一覧を判別できませんでした');
+    const normalized=arr.map(normalizeComment).filter(Boolean);
+    normalized.forEach(addComment);
+    setStatus('接続中 · '+(normalized.length?'コメントを確認':'新着コメント待ち'),true);
+  }catch(err){
+    const msg=(err && err.message)||String(err);
+    if(msg.includes('Failed to fetch') || msg.includes('Load failed') || msg.includes('NetworkError')){
+      setStatus('Safariから接続できません（CORS/通信制限の可能性）');
+    }else{
+      setStatus('取得エラー：'+msg);
+    }
+    clearInterval(pollTimer); pollTimer=null; activeId=null;
+    dot.classList.remove('live'); btn.hidden=false; stopBtn.hidden=true;
+  }finally{busy=false;}
+}
+function stop(){
+  if(pollTimer) clearInterval(pollTimer);
+  pollTimer=null; activeId=null;
+  btn.hidden=false; stopBtn.hidden=true;
+  setStatus('停止しました');
+}
+btn.addEventListener('click',()=>{
+  const id=parseLiveId(input.value);
+  if(!id){setStatus('Mirrativの配信URLまたは配信IDを確認してください');return;}
+  stop(); seen.clear(); total=0; countEl.textContent='0';
+  list.innerHTML='<div class="empty"><div class="symbol">⌛</div>Mirrativに接続しています…</div>';
+  activeId=id; btn.hidden=true; stopBtn.hidden=false;
+  setStatus('接続を試行中…');
+  poll();
+  pollTimer=setInterval(poll,4000);
+});
+stopBtn.addEventListener('click',stop);
+input.addEventListener('keydown',e=>{if(e.key==='Enter')btn.click()});
+</script>
+</body></html>
